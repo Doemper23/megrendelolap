@@ -286,6 +286,13 @@
             orderState.clientName = 'Horizont Média Kft.'; orderState.clientAddress = '1061 Budapest, Andrássy út 24.'; orderState.clientTaxId = '23891450-2-42'; orderState.baseServiceFeeNet = 720000;
             syncFormFromState(); renderLivePreview();
         }
+        function exportFileName(ext) {
+            const company = (orderState.clientName || 'Megrendelo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '') || 'Megrendelo';
+            // Az aláírás (Kelt) dátumából: ÉÉHHNN, pontok nélkül; ha nem olvasható, a mai dátum.
+            const m = String(orderState.issueDateText).match(/(\d{4})\D*(\d{1,2})\D*(\d{1,2})/);
+            const d = m ? { y: m[1], mo: m[2].padStart(2, '0'), d: m[3].padStart(2, '0') } : (n => ({ y: String(n.getFullYear()), mo: String(n.getMonth() + 1).padStart(2, '0'), d: String(n.getDate()).padStart(2, '0') }))(new Date());
+            return `${company}_megrendelolap_${d.y.slice(2)}${d.mo}${d.d}.${ext}`;
+        }
         async function downloadPdf() {
             const jsPDFConstructor = window.jspdf?.jsPDF || window.jsPDF;
             const sheets = Array.from(document.querySelectorAll('.doc-sheet-wrapper'));
@@ -308,12 +315,12 @@
                 }
                 if (pdf.output('blob').size <= MAX_BYTES) break;
             }
-            pdf.save('Cinext_Megrendelolap.pdf'); showToast('PDF letöltve!', 'success');
+            pdf.save(exportFileName('pdf')); showToast('PDF letöltve!', 'success');
         }
         function downloadDocx() {
             const html = document.getElementById('live-preview-wrapper').innerHTML;
             const blob = new Blob(['\ufeff', `<html><head><meta charset="utf-8"></head><body>${html}</body></html>`], { type: 'application/msword' });
-            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Cinext_Megrendelolap.doc'; a.click();
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = exportFileName('doc'); a.click();
             showToast('Word dokumentum letöltve!', 'success');
         }
         function showToast(msg, type = 'info') {
