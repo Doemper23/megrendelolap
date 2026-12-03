@@ -3,10 +3,13 @@
 ## Telepítés és használat külső felületen
 1. Csomagold ki a ZIP fájlt egy tetszőleges mappába.
 2. Az `index.html` önálló, azonnal futtatható alkalmazás. Feltölthető közvetlenül **Netlify**, **Vercel**, **GitHub Pages**, **Firebase Hosting** vagy saját szerverre.
-3. **Google Gemini API kulcs beállítása:**
-   - Az alkalmazás jobb felső sarkában található **API kulcs** gombbal megadhatsz egy saját Google AI Studio API kulcsot, vagy beírhatod a `DEFAULT_EMBEDDED_API_KEY` változóba.
+3. **Claude (Anthropic) API kulcs:** az AI-feldolgozás a `functions/api/extract.js` Cloudflare Pages Function-ön keresztül hívja a Claude-ot
+   (`claude-opus-5-5`, strukturált JSON kimenet; szöveg + több PDF/kép/e-mail-fájl). A kulcs **csak szerveroldalon** van: a Pages-projekt
+   `ANTHROPIC_API_KEY` titkos környezeti változója. A böngészőben nincs kulcs-megadás. A végpontot a jelszavas kapu védi.
+   Nagy fájlok: a 3 MB feletti képeket a böngésző kicsinyíti/JPEG-re tömöríti, a csatolmányok együtt legfeljebb 20 MB-ot tehetnek ki;
+   a PDF-export adaptív JPEG-tömörítéssel 1 MB alatt marad.
 4. **Fő funkciók:**
-   - E-mail levelezések, ajánlatok és több tételsoros, eltérő ÁFA-kulcsú számlák AI feldolgozása.
+   - E-mail levelezések (szöveg, .eml/.txt, PDF, kép), ajánlatok és több tételsoros, eltérő ÁFA-kulcsú számlák AI feldolgozása.
    - 1., 2. és 3. számú melléklet egyedi kiválasztása és élő A4 előnézete.
    - Word (`.doc/.docx`) és A4 PDF export.
 ## Hozzáférés-védelem és élesítés (2026-12-02-től: Cloudflare Pages)
