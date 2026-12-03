@@ -290,9 +290,9 @@
         }
         function exportFileName(ext) {
             const company = (orderState.clientName || 'Megrendelo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '') || 'Megrendelo';
-            // Az utolsó módosítás (exportálás) napja: ÉÉHHNN, pontok nélkül.
+            // Az utolsó módosítás (exportálás) napja: ÉÉÉÉHHNN, pontok nélkül.
             const n = new Date(), d = { y: String(n.getFullYear()), mo: String(n.getMonth() + 1).padStart(2, '0'), d: String(n.getDate()).padStart(2, '0') };
-            return `${company}_megrendelolap_${d.y.slice(2)}${d.mo}${d.d}.${ext}`;
+            return `${company}_megrendelolap_${d.y}${d.mo}${d.d}.${ext}`;
         }
         async function downloadPdf() {
             const jsPDFConstructor = window.jspdf?.jsPDF || window.jsPDF;
