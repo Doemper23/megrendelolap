@@ -82,6 +82,13 @@
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div><label class="block text-xs font-medium mb-1">Megrendelő azonosító</label><input type="text" data-field="orderId" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
+                        <div><label class="block text-xs font-medium mb-1">Kelt (helyszín, dátum)</label><input type="text" data-field="issueDateText" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
+                        <div><label class="block text-xs font-medium mb-1">Keretszerződés</label>
+                            <button type="button" id="fw-toggle" role="switch" aria-checked="false" onclick="toggleFramework()" class="inline-flex items-center gap-2 cursor-pointer">
+                                <span id="fw-track" class="relative inline-block w-11 h-6 rounded-full bg-slate-300 transition-colors"><span id="fw-knob" class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform"></span></span>
+                                <span id="fw-label" class="text-sm font-medium text-slate-700">Nem</span>
+                            </button>
+                        </div>
                         <div><label class="block text-xs font-medium mb-1">Név / cégnév</label><input type="text" data-field="clientName" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
                         <div><label class="block text-xs font-medium mb-1">Cím / székhely</label><input type="text" data-field="clientAddress" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
                         <div><label class="block text-xs font-medium mb-1">Adószám</label><input type="text" data-field="clientTaxId" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
@@ -167,7 +174,17 @@
         function toggleAnnex(n, chk) { selectedAnnexes[n] = chk; if (!selectedAnnexes[1] && !selectedAnnexes[2] && !selectedAnnexes[3]) selectedAnnexes[1] = true; renderLivePreview(); }
         function handleFieldInput(el) { orderState[el.getAttribute('data-field')] = el.value; renderLivePreview(); }
         function handleNumberInput(el) { orderState[el.getAttribute('data-field')] = el.value === '' ? 0 : Number(el.value); renderLivePreview(); }
-        function syncFormFromState() { document.querySelectorAll('[data-field]').forEach(el => { if (el.getAttribute('data-field') in orderState) el.value = orderState[el.getAttribute('data-field')] ?? ''; }); }
+        function syncFormFromState() { document.querySelectorAll('[data-field]').forEach(el => { if (el.getAttribute('data-field') in orderState) el.value = orderState[el.getAttribute('data-field')] ?? ''; }); syncFrameworkToggle(); }
+        function syncFrameworkToggle() {
+            const on = String(orderState.hasFrameworkContract).toLowerCase() === 'igen';
+            const t = document.getElementById('fw-toggle'); if (!t) return;
+            t.setAttribute('aria-checked', on);
+            document.getElementById('fw-track').classList.toggle('bg-indigo-600', on);
+            document.getElementById('fw-track').classList.toggle('bg-slate-300', !on);
+            document.getElementById('fw-knob').style.transform = on ? 'translateX(20px)' : '';
+            document.getElementById('fw-label').textContent = on ? 'Igen' : 'Nem';
+        }
+        function toggleFramework() { orderState.hasFrameworkContract = String(orderState.hasFrameworkContract).toLowerCase() === 'igen' ? 'nem' : 'igen'; syncFrameworkToggle(); renderLivePreview(); }
         function renderExtrasEditor() {
             const c = document.getElementById('extras-editor-list'); c.innerHTML = '';
             orderState.extras.forEach((ex, i) => {
