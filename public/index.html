@@ -93,7 +93,7 @@
                                 <button type="button" data-fw="igen" onclick="setFramework('igen')" class="fw-opt px-3 py-1.5 border-l border-slate-300 cursor-pointer">Igen</button>
                             </div>
                         </div>
-                        <div><label class="block text-xs font-medium mb-1">Név / cégnév</label><input type="text" data-field="clientName" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
+                        <div class="relative"><label class="block text-xs font-medium mb-1">Név / cégnév <span class="text-slate-400 font-normal">(partnerlistából választható)</span></label><div id="partner-dropdown" class="hidden absolute left-0 right-0 top-full mt-1 z-40 max-h-64 overflow-auto bg-white border border-slate-300 rounded-xl shadow-lg"></div><input type="text" id="client-name-input" autocomplete="off" data-field="clientName" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
                         <div><label class="block text-xs font-medium mb-1">Cím / székhely</label><input type="text" data-field="clientAddress" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
                         <div><label class="block text-xs font-medium mb-1">Adószám</label><input type="text" data-field="clientTaxId" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
                         <div><label class="block text-xs font-medium mb-1">Kapcsolattartó</label><input type="text" data-field="contactName" oninput="handleFieldInput(this)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"></div>
@@ -277,7 +277,7 @@
                 if (Array.isArray(data.extras)) {
                     data.extras.forEach(ax => { const t = orderState.extras.find(e => e.key === ax.key); if (t && (ax.detail || Number(ax.unitPriceNet))) { t.detail = ax.detail || ''; t.quantity = Number(ax.quantity) || 1; t.unit = ax.unit || 'db'; t.unitPrice = Number(ax.unitPriceNet) || 0; t.vatRate = normalizeVatRate(ax.vatRate); } });
                 }
-                syncFormFromState(); renderExtrasEditor(); renderLivePreview();
+                syncFormFromState(); renderExtrasEditor(); renderLivePreview(); savePartnerFromForm();
                 setStatus('bg-emerald-50 text-emerald-800 border border-emerald-200', 'Sikeres leképezés!');
             } catch (e) {
                 console.error(e);
@@ -349,6 +349,7 @@
             }
         }
         async function downloadPdf() {
+            savePartnerFromForm();
             try {
                 const jsPDFConstructor = window.jspdf?.jsPDF || window.jsPDF;
                 const sheets = Array.from(document.querySelectorAll('.doc-sheet-wrapper'));
@@ -363,17 +364,87 @@
             } catch (e) { console.error(e); showToast('A PDF exportálása nem sikerült.', 'error'); }
         }
         function downloadDocx() {
+            savePartnerFromForm();
             const html = document.getElementById('live-preview-wrapper').innerHTML;
             const blob = new Blob(['\ufeff', `<html><head><meta charset="utf-8"></head><body>${html}</body></html>`], { type: 'application/msword' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = exportFileName('doc'); a.click();
             showToast('Word dokumentum letöltve!', 'success');
+        }
+
+        // ---------- Partnerlista (a böngésző helyi tárhelyében) ----------
+        const PARTNERS_KEY = 'cinext_partners_v1', PARTNERS_SEEDED_KEY = 'cinext_partners_seeded_v1';
+        const PARTNER_FIELDS = [['clientName', 'name'], ['clientAddress', 'address'], ['clientTaxId', 'taxId'], ['contactName', 'contactName'], ['contactPhone', 'contactPhone'], ['contactEmail', 'contactEmail']];
+        // Visszatérő partnerek (korábbi megrendelőlapokból); csak az első indításkor kerülnek a listába.
+        const SEED_PARTNERS = [
+            { name: 'InterCom Zrt.', address: '1036 Budapest Fényes Adolf utca 23. 1. em.', taxId: '12371600-2-41', contactName: 'Ambrus Márk', contactPhone: '', contactEmail: 'mambrus@intercom.hu' },
+            { name: 'UIP Duna Nemzetközi Film Kft.', address: '1021 Budapest, Hűvösvölgyi út 54. I. ép. fszt.', taxId: '10220948-2-41', contactName: 'Ratkay Lilla', contactPhone: '', contactEmail: 'lilla_ratkay@uip.com' },
+            { name: 'PROROM Entertainment Kft.', address: '1092 Budapest, Ráday utca 51. 4. em.', taxId: '23346121-2-43', contactName: 'Szántó Gábor', contactPhone: '', contactEmail: 'szantog@winstonwolf.hu' }
+        ];
+        const partnerKey = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        function loadPartners() { try { const l = JSON.parse(localStorage.getItem(PARTNERS_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } }
+        function storePartners(list) { try { localStorage.setItem(PARTNERS_KEY, JSON.stringify(list)); return true; } catch { return false; } }
+        function seedPartners() {
+            try {
+                if (localStorage.getItem(PARTNERS_SEEDED_KEY)) return;
+                const list = loadPartners(), have = new Set(list.map(p => partnerKey(p.name)));
+                SEED_PARTNERS.forEach(p => { if (!have.has(partnerKey(p.name))) list.push({ ...p }); });
+                storePartners(list); localStorage.setItem(PARTNERS_SEEDED_KEY, '1');
+            } catch (e) { console.warn('A partnerlista nem inicializálható', e); }
+        }
+        // Az űrlapon lévő megrendelő mentése: új név = új partner, meglévő név = az adatai frissülnek (üres mező nem ír felül).
+        function savePartnerFromForm(announce = true) {
+            const cur = {}; PARTNER_FIELDS.forEach(([f, k]) => cur[k] = String(orderState[f] || '').trim());
+            if (cur.name.length < 3 || !(cur.address || cur.taxId || cur.contactEmail || cur.contactName)) return; // nem mentünk félbehagyott beírást
+            const list = loadPartners(), key = partnerKey(cur.name), i = list.findIndex(p => partnerKey(p.name) === key);
+            if (i >= 0) { Object.keys(cur).forEach(k => { if (cur[k]) list[i][k] = cur[k]; }); storePartners(list); return; }
+            list.push(cur);
+            if (storePartners(list) && announce) showToast(`Új partner elmentve: ${cur.name}`, 'success');
+        }
+        function deletePartner(key) {
+            const list = loadPartners(), p = list.find(x => partnerKey(x.name) === key);
+            if (!p || !confirm(`Törlöd a partnert a listából: ${p.name}?`)) return;
+            storePartners(list.filter(x => partnerKey(x.name) !== key)); showPartnerSuggestions();
+        }
+        let partnerMatches = [], partnerActive = -1;
+        function showPartnerSuggestions() {
+            const box = document.getElementById('partner-dropdown'), q = partnerKey(document.getElementById('client-name-input').value);
+            const all = loadPartners().sort((a, b) => a.name.localeCompare(b.name, 'hu'));
+            partnerMatches = all.filter(p => !q || partnerKey(p.name).includes(q)).sort((a, b) => (partnerKey(b.name).startsWith(q) ? 1 : 0) - (partnerKey(a.name).startsWith(q) ? 1 : 0)).slice(0, 8);
+            // ha pontosan ez a név már ki van töltve, nincs mit felajánlani
+            if (!partnerMatches.length || (partnerMatches.length === 1 && partnerKey(partnerMatches[0].name) === q)) { box.classList.add('hidden'); return; }
+            partnerActive = -1;
+            box.innerHTML = partnerMatches.map((p, i) => `<div data-i="${i}" class="partner-item flex items-center justify-between gap-2 px-3 py-2 cursor-pointer hover:bg-indigo-50 border-b border-slate-100 last:border-0"><div class="min-w-0" onmousedown="event.preventDefault();pickPartner(${i})"><div class="text-sm font-medium text-slate-900 truncate">${escapeHtml(p.name)}</div><div class="text-xs text-slate-500 truncate">${escapeHtml([p.taxId, p.contactName, p.address].filter(Boolean).join(' • '))}</div></div><button type="button" title="Törlés a listából" class="text-slate-400 hover:text-red-600 px-1" onmousedown="event.preventDefault();event.stopPropagation();deletePartner('${partnerKey(p.name)}')">✕</button></div>`).join('');
+            box.classList.remove('hidden');
+        }
+        function highlightPartner() { document.querySelectorAll('.partner-item').forEach((el, i) => el.classList.toggle('bg-indigo-50', i === partnerActive)); }
+        function pickPartner(i) {
+            const p = partnerMatches[i]; if (!p) return;
+            PARTNER_FIELDS.forEach(([f, k]) => { orderState[f] = p[k] || ''; });
+            document.getElementById('partner-dropdown').classList.add('hidden');
+            syncFormFromState(); renderLivePreview(); showToast(`Partner kitöltve: ${p.name}`, 'success');
+        }
+        function setupPartnerList() {
+            seedPartners();
+            const input = document.getElementById('client-name-input'), box = document.getElementById('partner-dropdown');
+            input.addEventListener('input', showPartnerSuggestions);
+            input.addEventListener('focus', showPartnerSuggestions);
+            input.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 150));
+            input.addEventListener('keydown', (e) => {
+                if (box.classList.contains('hidden')) return;
+                if (e.key === 'ArrowDown') { e.preventDefault(); partnerActive = (partnerActive + 1) % partnerMatches.length; highlightPartner(); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); partnerActive = (partnerActive - 1 + partnerMatches.length) % partnerMatches.length; highlightPartner(); }
+                else if (e.key === 'Enter' && partnerActive >= 0) { e.preventDefault(); pickPartner(partnerActive); }
+                else if (e.key === 'Escape') box.classList.add('hidden');
+            });
+            // Az új beviteleket elmentjük: a mező elhagyásakor (change) bármelyik megrendelő-adatnál.
+            PARTNER_FIELDS.forEach(([f]) => document.querySelector(`[data-field="${f}"]`)?.addEventListener('change', () => savePartnerFromForm()));
         }
         function showToast(msg, type = 'info') {
             const c = document.getElementById('toast-container'); const t = document.createElement('div');
             t.className = 'pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-medium text-white ' + (type === 'success' ? 'bg-emerald-900' : 'bg-slate-900');
             t.textContent = msg; c.appendChild(t); setTimeout(() => t.remove(), 3500);
         }
-        syncFormFromState(); renderExtrasEditor(); renderLivePreview(); if (window.lucide) lucide.createIcons();
+        syncFormFromState(); renderExtrasEditor(); renderLivePreview(); setupPartnerList(); if (window.lucide) lucide.createIcons();
     </script>
 </body>
 </html>
